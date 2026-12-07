@@ -2,7 +2,7 @@ import "./../firebase-config.js";
 import { initAuth } from './auth.js';
 import { renderActiveSessionBar, initSessionModals } from './sessions.js';
 import { initTransactions } from './transactions.js';
-import { renderDashboardData, exportToCSV } from './dashboard.js';
+import { renderDashboardData, setActivityView, exportToCSV } from './dashboard.js';
 import { populateDropdowns, isoToPacificLocalInput, pacificInputToISO } from './utils.js';
 
 let currentUser = null;
@@ -10,7 +10,7 @@ let activeSession = null;
 let loggedSessions = [];
 let bankrollTransactions = [];
 
-const APP_VERSION = "v0.112";
+const APP_VERSION = "v0.113";
 document.getElementById('appVersionDisplay').textContent = APP_VERSION;
 
 async function unregisterLegacyPushWorker() {
@@ -69,6 +69,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('filterStakes').addEventListener('change', () => renderDashboardData(loggedSessions, bankrollTransactions));
   document.getElementById('filterTimeframe').addEventListener('change', () => renderDashboardData(loggedSessions, bankrollTransactions));
   document.getElementById('graphMetricSelect').addEventListener('change', () => renderDashboardData(loggedSessions, bankrollTransactions));
+  document.querySelectorAll('[data-activity-view]').forEach((button) => {
+    button.addEventListener('click', () => {
+      setActivityView(button.dataset.activityView);
+      renderDashboardData(loggedSessions, bankrollTransactions);
+    });
+  });
   
   document.getElementById('resetFiltersBtn').addEventListener('click', () => {
     document.getElementById('filterGame').value = 'all';

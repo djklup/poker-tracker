@@ -1,6 +1,38 @@
 import { formatPacificDate, formatPacificTime } from './utils.js';
 import { renderPerformanceChart } from './charts.js';
 
+let activityView = 'all';
+
+const activityViewDescriptions = {
+  all: 'Sessions and bank transfers, newest first.',
+  sessions: 'Poker sessions only, newest first.',
+  transactions: 'Deposits and withdrawals only, newest first.',
+  weekly: 'Session totals grouped Monday–Sunday in Pacific Time.',
+  monthly: 'Session totals grouped by calendar month in Pacific Time.'
+};
+
+const defaultActivityHeadings = [
+  'Date & Time (PT)', 'Activity Type', 'Duration', 'Hands',
+  'Net Profit / Amount', 'Hourly', '$/100 Hands', 'Notes / Description', 'Actions'
+];
+
+export function setActivityView(view) {
+  if (!Object.hasOwn(activityViewDescriptions, view)) {
+    throw new RangeError(`Unknown activity view: ${view}`);
+  }
+
+  activityView = view;
+  document.querySelectorAll('[data-activity-view]').forEach((button) => {
+    const selected = button.dataset.activityView === view;
+    button.setAttribute('aria-pressed', String(selected));
+    button.classList.toggle('bg-indigo-600', selected);
+    button.classList.toggle('text-white', selected);
+    button.classList.toggle('bg-gray-700', !selected);
+    button.classList.toggle('text-gray-300', !selected);
+  });
+  document.getElementById('activityViewDescription').textContent = activityViewDescriptions[view];
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({
     '&': '&amp;',
@@ -60,18 +92,45 @@ function renderUnifiedActivityTable(loggedSessions, bankrollTransactions) {
     ...filteredTx.map(t => ({ ...t, entryType: 'transaction', sortTime: new Date(t.timestamp).getTime() }))
   ].sort((a, b) => b.sortTime - a.sortTime);
 
-  document.getElementById('activityCount').textContent = `${combined.length} entries shown`;
+  const visibleEntries = activityView === 'sessions'
+    ? combined.filter(item => item.entryType === 'session')
+    : activityView === 'transactions'
+      ? combined.filter(item => item.entryType === 'transaction')
+      : combined;
+  const isPeriodView = activityView === 'weekly' || activityView === 'monthly';
+  const headingLabels = isPeriodView
+    ? [
+        activityView === 'weekly' ? 'Week (Mon–Sun, PT)' : 'Month (PT)',
+        'Sessions', 'Hours Played', 'Hands Played', 'Net Session Profit',
+        'Hourly Rate', '$/100 Hands', 'Win Rate', ''
+      ]
+    : defaultActivityHeadings;
+  document.querySelectorAll('#activityTableHead th').forEach((heading, index) => {
+    heading.textContent = headingLabels[index];
+  });
 
   calculateOverallStats(filteredSessions, filteredTx, loggedSessions, bankrollTransactions);
 
-  if (combined.length === 0) {
+  if (isPeriodView) {
+    renderPeriodSummaries(filteredSessions, activityView);
+    return;
+  }
+
+  const countLabel = activityView === 'sessions'
+    ? `${visibleEntries.length} sessions shown`
+    : activityView === 'transactions'
+      ? `${visibleEntries.length} transactions shown`
+      : `${visibleEntries.length} entries shown`;
+  document.getElementById('activityCount').textContent = countLabel;
+
+  if (visibleEntries.length === 0) {
     tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-gray-500">No recorded sessions or transactions match the selected filters.</td></tr>`;
     mobileContainer.innerHTML = `<div class="p-6 text-center text-gray-500 text-sm">No recorded sessions or transactions match the selected filters.</div>`;
     return;
   }
 
   // 1. GENERATE DESKTOP TABLE ROWS
-  tbody.innerHTML = combined.map(item => {
+  tbody.innerHTML = visibleEntries.map(item => {
     if (item.entryType === 'session') {
       const start = new Date(item.startTime);
       const end = new Date(item.endTime);
@@ -132,7 +191,7 @@ function renderUnifiedActivityTable(loggedSessions, bankrollTransactions) {
   }).join('');
 
   // 2. GENERATE MOBILE CARDS (This part was missing!)
-  mobileContainer.innerHTML = combined.map(item => {
+  mobileContainer.innerHTML = visibleEntries.map(item => {
     if (item.entryType === 'session') {
       const start = new Date(item.startTime);
       const end = new Date(item.endTime);
@@ -240,6 +299,122 @@ function bindActivityActions(container) {
   });
 }
 
+function getPacificDateParts(value) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date(value));
+  return Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
+}
+
+function getPeriodKey(session, period) {
+  const { year, month, day } = getPacificDateParts(session.startTime);
+  if (period === 'monthly') return `${year}-${String(month).padStart(2, '0')}-01`;
+
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const monday = new Date(Date.UTC(year, month - 1, day - ((weekday + 6) % 7)));
+  return monday.toISOString().slice(0, 10);
+}
+
+function getPeriodLabel(periodStart, period) {
+  const [year, month, day] = periodStart.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day, 12));
+  if (period === 'monthly') {
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(date);
+  }
+  return `Week of ${new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  }).format(date)}`;
+}
+
+function getPeriodSummaries(sessions, period) {
+  const summaries = new Map();
+  sessions.forEach(session => {
+    const periodStart = getPeriodKey(session, period);
+    if (!summaries.has(periodStart)) {
+      summaries.set(periodStart, {
+        periodStart,
+        sessions: 0,
+        profit: 0,
+        hours: 0,
+        hands: 0,
+        wins: 0
+      });
+    }
+
+    const summary = summaries.get(periodStart);
+    const profit = Number(session.netProfit) || 0;
+    const start = new Date(session.startTime);
+    const end = new Date(session.endTime);
+    summary.sessions++;
+    summary.profit += profit;
+    summary.hours += Math.max(0, (end - start) / 3600000);
+    summary.hands += session.endHand && session.startHand ? session.endHand - session.startHand : 0;
+    if (profit > 0) summary.wins++;
+  });
+
+  return [...summaries.values()].sort((a, b) => b.periodStart.localeCompare(a.periodStart));
+}
+
+function renderPeriodSummaries(filteredSessions, period) {
+  const tbody = document.getElementById('activityTableBody');
+  const mobileContainer = document.getElementById('mobileActivityCards');
+  const summaries = getPeriodSummaries(filteredSessions, period);
+  const unit = period === 'weekly' ? 'weeks' : 'months';
+
+  document.getElementById('activityCount').textContent = `${summaries.length} ${unit} shown`;
+  if (summaries.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-gray-500">No recorded sessions match the selected filters.</td></tr>`;
+    mobileContainer.innerHTML = `<div class="p-6 text-center text-gray-500 text-sm">No recorded sessions match the selected filters.</div>`;
+    return;
+  }
+
+  tbody.innerHTML = summaries.map(summary => {
+    const hourly = summary.hours > 0 ? summary.profit / summary.hours : 0;
+    const per100 = summary.hands > 0 ? (summary.profit / summary.hands) * 100 : 0;
+    const winRate = Math.round((summary.wins / summary.sessions) * 100);
+    return `
+      <tr class="bg-gray-850 hover:bg-gray-750 transition shadow-sm border border-gray-700/60 rounded-xl">
+        <td class="py-3 px-3 rounded-l-xl font-medium text-gray-200">${getPeriodLabel(summary.periodStart, period)}</td>
+        <td class="py-3 px-3">${summary.sessions}</td>
+        <td class="py-3 px-3">${summary.hours.toFixed(1)} hrs</td>
+        <td class="py-3 px-3">${summary.hands.toLocaleString()}</td>
+        <td class="py-3 px-3 font-bold ${summary.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${summary.profit < 0 ? '-' : summary.profit > 0 ? '+' : ''}$${Math.abs(summary.profit).toFixed(2)}</td>
+        <td class="py-3 px-3 ${hourly >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${summary.hours > 0 ? `$${hourly.toFixed(2)}/hr` : '--'}</td>
+        <td class="py-3 px-3 ${per100 >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${summary.hands > 0 ? `${per100 >= 0 ? '+' : ''}$${per100.toFixed(2)}` : '--'}</td>
+        <td class="py-3 px-3">${winRate}%</td>
+        <td class="py-3 px-3 rounded-r-xl"></td>
+      </tr>
+    `;
+  }).join('');
+
+  mobileContainer.innerHTML = summaries.map(summary => {
+    const hourly = summary.hours > 0 ? summary.profit / summary.hours : 0;
+    const winRate = Math.round((summary.wins / summary.sessions) * 100);
+    return `
+      <div class="p-4 space-y-3 bg-gray-850 rounded-xl border border-gray-700/80 shadow-md">
+        <div class="flex justify-between items-start gap-3">
+          <div>
+            <div class="font-bold text-gray-100">${getPeriodLabel(summary.periodStart, period)}</div>
+            <div class="text-xs text-gray-400">${summary.sessions} sessions · ${summary.hours.toFixed(1)} hrs</div>
+          </div>
+          <div class="text-right font-extrabold ${summary.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${summary.profit < 0 ? '-' : summary.profit > 0 ? '+' : ''}$${Math.abs(summary.profit).toFixed(2)}</div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 bg-gray-900/60 p-2.5 rounded-lg border border-gray-700/50 text-xs">
+          <div><div class="text-gray-400 text-[10px]">HANDS</div><div class="font-semibold">${summary.hands.toLocaleString()}</div></div>
+          <div><div class="text-gray-400 text-[10px]">HOURLY</div><div class="font-semibold">${summary.hours > 0 ? `$${hourly.toFixed(2)}/hr` : '--'}</div></div>
+          <div><div class="text-gray-400 text-[10px]">WIN RATE</div><div class="font-semibold">${winRate}%</div></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 function calculateOverallStats(filteredSessions, filteredTx, loggedSessions, bankrollTransactions) {
   let totalSessionProfit = 0;
   let totalHours = 0;
@@ -295,6 +470,19 @@ function calculateOverallStats(filteredSessions, filteredTx, loggedSessions, ban
   const overallHourly = totalHours > 0 ? (totalSessionProfit / totalHours) : 0;
   document.getElementById('statHourly').textContent = `$${overallHourly.toFixed(2)}/hr`;
   document.getElementById('statHourly').className = `text-xl md:text-2xl font-bold ${overallHourly >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+  const transferTotals = bankrollTransactions.reduce((totals, transaction) => {
+    const amount = Number(transaction.amount) || 0;
+    if (amount > 0) totals.deposits += amount;
+    if (amount < 0) totals.withdrawals += Math.abs(amount);
+    totals.net += amount;
+    return totals;
+  }, { deposits: 0, withdrawals: 0, net: 0 });
+  const transferNetElement = document.getElementById('statBankTransfersNet');
+  transferNetElement.textContent = `${transferTotals.net < 0 ? '-' : transferTotals.net > 0 ? '+' : ''}$${Math.abs(transferTotals.net).toFixed(2)}`;
+  transferNetElement.className = `text-xl md:text-2xl font-bold ${transferTotals.net > 0 ? 'text-emerald-400' : transferTotals.net < 0 ? 'text-amber-400' : 'text-gray-100'}`;
+  document.getElementById('statBankTransfersDeposits').textContent = `$${transferTotals.deposits.toFixed(2)}`;
+  document.getElementById('statBankTransfersWithdrawals').textContent = `$${transferTotals.withdrawals.toFixed(2)}`;
 }
 
 export function exportToCSV(loggedSessions, bankrollTransactions = []) {
