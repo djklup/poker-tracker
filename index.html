@@ -29,7 +29,7 @@
       <div>
         <h1 class="text-base md:text-xl font-bold tracking-wide leading-tight">Poker Bankroll Tracker</h1>
         <div class="flex items-center space-x-2">
-          <span id="appVersionDisplay" class="text-[10px] text-indigo-400 font-mono">v0.113</span>
+          <span id="appVersionDisplay" class="text-[10px] text-indigo-400 font-mono">v0.114</span>
         </div>
       </div>
     </div>
@@ -81,14 +81,14 @@
           <div id="statHands" class="text-xl md:text-2xl font-bold text-indigo-400">0 <span class="text-xs font-normal text-gray-400" id="statWinRate">(0% win)</span></div>
         </div>
         <div class="bg-gray-800 p-4 md:p-5 rounded-xl border border-gray-700 shadow-sm col-span-2 md:col-span-1">
-          <div class="text-[10px] md:text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Net Bank Transfers · All Time</div>
+          <div class="text-[10px] md:text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Net Transferred to Bank · All Time</div>
           <div id="statBankTransfersNet" class="text-xl md:text-2xl font-bold text-gray-100">$0.00</div>
           <div class="mt-1 text-[10px] text-gray-400">
-            Deposits <span id="statBankTransfersDeposits" class="text-emerald-400">$0.00</span>
+            Deposits <span id="statBankTransfersDeposits" class="text-yellow-400">$0.00</span>
             <span aria-hidden="true">·</span>
-            Withdrawals <span id="statBankTransfersWithdrawals" class="text-amber-400">$0.00</span>
+            Withdrawals <span id="statBankTransfersWithdrawals" class="text-emerald-400">$0.00</span>
           </div>
-          <div class="mt-1 text-[10px] text-gray-500">Net = deposits minus withdrawals</div>
+          <div class="mt-1 text-[10px] text-gray-500">Net = withdrawals minus deposits</div>
           <div class="mt-1 text-[10px] text-gray-500">Not affected by dashboard filters</div>
         </div>
       </div>
@@ -397,6 +397,14 @@
           <input type="text" id="txNote" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-gray-100 focus:outline-none focus:border-indigo-500" placeholder="e.g. Added monthly bankroll allocation">
         </div>
 
+        <div class="rounded-lg border border-gray-700 bg-gray-900/50 p-3">
+          <label class="flex items-center gap-2 cursor-pointer text-sm font-medium text-gray-200">
+            <input type="checkbox" id="txExcludeFromCalculations" class="rounded bg-gray-900 border-gray-700 text-indigo-600 focus:ring-indigo-500">
+            <span>Exclude from dashboard calculations</span>
+          </label>
+          <p class="mt-1 pl-6 text-xs text-gray-400">Keeps this record in history but excludes it from bankroll and transfer totals.</p>
+        </div>
+
         <div class="pt-1 border-t border-gray-700">
           <label class="flex items-center space-x-2 cursor-pointer text-xs font-medium text-gray-400">
             <input type="checkbox" id="toggleTxOverride" class="rounded bg-gray-900 border-gray-700 text-indigo-600 focus:ring-indigo-500">
@@ -439,6 +447,13 @@
         <div>
           <label class="block text-xs font-semibold text-gray-400 uppercase mb-1">Note / Description</label>
           <input type="text" id="editTxNote" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-gray-100 focus:outline-none focus:border-indigo-500">
+        </div>
+        <div class="rounded-lg border border-gray-700 bg-gray-900/50 p-3">
+          <label class="flex items-center gap-2 cursor-pointer text-sm font-medium text-gray-200">
+            <input type="checkbox" id="editTxExcludeFromCalculations" class="rounded bg-gray-900 border-gray-700 text-indigo-600 focus:ring-indigo-500">
+            <span>Exclude from dashboard calculations</span>
+          </label>
+          <p class="mt-1 pl-6 text-xs text-gray-400">Keeps this record in history but excludes it from bankroll and transfer totals.</p>
         </div>
         <div class="flex justify-end space-x-3 pt-2">
           <button type="button" id="closeEditTxModal" class="bg-gray-700 hover:bg-gray-600 text-gray-300 px-4 py-2 rounded-lg text-sm">Cancel</button>

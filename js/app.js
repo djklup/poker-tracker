@@ -10,7 +10,7 @@ let activeSession = null;
 let loggedSessions = [];
 let bankrollTransactions = [];
 
-const APP_VERSION = "v0.113";
+const APP_VERSION = "v0.114";
 document.getElementById('appVersionDisplay').textContent = APP_VERSION;
 
 async function unregisterLegacyPushWorker() {
@@ -279,6 +279,7 @@ window.editTransaction = (id) => {
   document.getElementById('editTxAmount').value = Math.abs(t.amount);
   document.getElementById('editTxTimestamp').value = isoToPacificLocalInput(t.timestamp);
   document.getElementById('editTxNote').value = t.note || "";
+  document.getElementById('editTxExcludeFromCalculations').checked = Boolean(t.excludeFromCalculations);
   document.getElementById('editTxModal').classList.remove('hidden');
 };
 

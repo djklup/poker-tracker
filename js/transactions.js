@@ -23,6 +23,7 @@ export function initTransactions(currentUser) {
       type: txType,
       amount: txType === 'deposit' ? amount : -amount,
       note: document.getElementById('txNote').value || "",
+      excludeFromCalculations: document.getElementById('txExcludeFromCalculations').checked,
       timestamp: timestampISO,
       createdAt: fb.serverTimestamp()
     });
@@ -45,7 +46,8 @@ export function initTransactions(currentUser) {
         type,
         amount: type === 'deposit' ? amount : -amount,
         timestamp: pacificInputToISO(document.getElementById('editTxTimestamp').value),
-        note: document.getElementById('editTxNote').value || ""
+        note: document.getElementById('editTxNote').value || "",
+        excludeFromCalculations: document.getElementById('editTxExcludeFromCalculations').checked
       });
 
       document.getElementById('editTxModal').classList.add('hidden');

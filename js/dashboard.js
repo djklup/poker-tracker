@@ -109,7 +109,7 @@ function renderUnifiedActivityTable(loggedSessions, bankrollTransactions) {
     heading.textContent = headingLabels[index];
   });
 
-  calculateOverallStats(filteredSessions, filteredTx, loggedSessions, bankrollTransactions);
+  calculateOverallStats(filteredSessions, loggedSessions, bankrollTransactions);
 
   if (isPeriodView) {
     renderPeriodSummaries(filteredSessions, activityView);
@@ -167,20 +167,25 @@ function renderUnifiedActivityTable(loggedSessions, bankrollTransactions) {
         </tr>
       `;
     } else {
-      const isDeposit = item.type === 'deposit';
+      const isWithdrawal = item.type === 'withdrawal';
+      const transactionColor = isWithdrawal ? 'text-emerald-400' : 'text-yellow-400';
+      const transactionAmount = Number(item.amount) || 0;
       return `
         <tr class="bg-gray-850/60 hover:bg-gray-750 transition shadow-sm border border-gray-700/40 rounded-xl">
           <td class="py-3 px-3 rounded-l-xl">
             <div class="font-medium text-gray-200">${formatPacificDate(item.timestamp)}</div>
             <div class="text-xs text-gray-400">${formatPacificTime(item.timestamp)}</div>
           </td>
-          <td class="py-3 px-3 font-semibold capitalize ${isDeposit ? 'text-emerald-400' : 'text-amber-400'}">💳 Bankroll ${escapeHtml(item.type)}</td>
+          <td class="py-3 px-3 font-semibold capitalize ${transactionColor}">💳 Bankroll ${escapeHtml(item.type)}</td>
           <td class="py-3 px-3 text-gray-500">--</td>
           <td class="py-3 px-3 text-gray-500">--</td>
-          <td class="py-3 px-3 font-bold ${item.amount >= 0 ? 'text-emerald-400' : 'text-amber-400'}">${item.amount >= 0 ? '+' : ''}$${item.amount.toFixed(2)}</td>
+          <td class="py-3 px-3 font-bold ${transactionColor}">${isWithdrawal ? '-' : '+'}$${Math.abs(transactionAmount).toFixed(2)}</td>
           <td class="py-3 px-3 text-gray-500">--</td>
           <td class="py-3 px-3 text-gray-500">--</td>
-          <td class="py-3 px-3 text-xs text-gray-300">${escapeHtml(item.note || '--')}</td>
+          <td class="py-3 px-3 text-xs text-gray-300">
+            <div>${escapeHtml(item.note || '--')}</div>
+            ${item.excludeFromCalculations ? '<span class="mt-1 inline-block rounded bg-gray-700 px-1.5 py-0.5 text-[10px] text-gray-300">Excluded from calculations</span>' : ''}
+          </td>
           <td class="py-3 px-3 text-right space-x-2 rounded-r-xl">
             <button data-action="edit-transaction" data-id="${escapeHtml(item.id)}" class="text-indigo-400 text-xs">Edit</button>
             <button data-action="delete-transaction" data-id="${escapeHtml(item.id)}" class="text-rose-400 text-xs">Delete</button>
@@ -256,21 +261,24 @@ function renderUnifiedActivityTable(loggedSessions, bankrollTransactions) {
         </div>
       `;
     } else {
-      const isDeposit = item.type === 'deposit';
+      const isWithdrawal = item.type === 'withdrawal';
+      const transactionColor = isWithdrawal ? 'text-emerald-400' : 'text-yellow-400';
+      const transactionAmount = Number(item.amount) || 0;
       return `
         <div class="p-4 space-y-2 bg-gray-850/70 rounded-xl border border-gray-700/60 shadow-md">
           <div class="flex justify-between items-start">
-            <div class="font-semibold capitalize ${isDeposit ? 'text-emerald-400' : 'text-amber-400'} flex items-center space-x-1.5">
+            <div class="font-semibold capitalize ${transactionColor} flex items-center space-x-1.5">
               <span>💳</span>
               <span>Bankroll ${escapeHtml(item.type)}</span>
             </div>
-            <div class="text-base font-bold ${item.amount >= 0 ? 'text-emerald-400' : 'text-amber-400'}">
-              ${item.amount >= 0 ? '+' : ''}$${item.amount.toFixed(2)}
+            <div class="text-base font-bold ${transactionColor}">
+              ${isWithdrawal ? '-' : '+'}$${Math.abs(transactionAmount).toFixed(2)}
             </div>
           </div>
           <div class="text-xs text-gray-400">
             ${formatPacificDate(item.timestamp)} • ${formatPacificTime(item.timestamp)}
           </div>
+          ${item.excludeFromCalculations ? '<div><span class="inline-block rounded bg-gray-700 px-1.5 py-0.5 text-[10px] text-gray-300">Excluded from calculations</span></div>' : ''}
           ${item.note ? `<div class="text-xs text-gray-300 italic">${escapeHtml(item.note)}</div>` : ''}
           <div class="flex justify-end space-x-3 pt-1 border-t border-gray-700/40">
             <button data-action="edit-transaction" data-id="${escapeHtml(item.id)}" class="text-indigo-400 text-xs">Edit</button>
@@ -415,7 +423,7 @@ function renderPeriodSummaries(filteredSessions, period) {
   }).join('');
 }
 
-function calculateOverallStats(filteredSessions, filteredTx, loggedSessions, bankrollTransactions) {
+function calculateOverallStats(filteredSessions, loggedSessions, bankrollTransactions) {
   let totalSessionProfit = 0;
   let totalHours = 0;
   let totalHands = 0;
@@ -435,11 +443,6 @@ function calculateOverallStats(filteredSessions, filteredTx, loggedSessions, ban
 
   const winRatePct = filteredSessions.length > 0 ? Math.round((winningSessionsCount / filteredSessions.length) * 100) : 0;
 
-  let allTxAdjustments = bankrollTransactions.reduce((acc, t) => acc + (t.amount || 0), 0);
-  let allSessionProfit = loggedSessions.reduce((acc, s) => acc + (s.netProfit || 0), 0);
-  //old method
-  //let grandTotalBankroll = allSessionProfit + allTxAdjustments;
-  //new method
   let sortedSessions = [...loggedSessions].sort((a, b) => {
     const timeA = new Date(a.endTime || a.startTime || a.date || 0).getTime();
     const timeB = new Date(b.endTime || b.startTime || b.date || 0).getTime();
@@ -454,8 +457,8 @@ function calculateOverallStats(filteredSessions, filteredTx, loggedSessions, ban
     ? new Date(latestSession.endTime || latestSession.startTime || latestSession.date || 0).getTime()
     : 0;
   
-  // Only apply deposits (+ amount) or withdrawals (- amount) logged AFTER the latest session
-  let postSessionTxAdjustments = bankrollTransactions
+  const includedTransactions = bankrollTransactions.filter(transaction => !transaction.excludeFromCalculations);
+  let postSessionTxAdjustments = includedTransactions
     .filter((t) => new Date(t.date || t.timestamp || t.createdAt || 0).getTime() > latestSessionTime)
     .reduce((acc, t) => acc + (t.amount || 0), 0);
   
@@ -471,16 +474,16 @@ function calculateOverallStats(filteredSessions, filteredTx, loggedSessions, ban
   document.getElementById('statHourly').textContent = `$${overallHourly.toFixed(2)}/hr`;
   document.getElementById('statHourly').className = `text-xl md:text-2xl font-bold ${overallHourly >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
-  const transferTotals = bankrollTransactions.reduce((totals, transaction) => {
+  const transferTotals = includedTransactions.reduce((totals, transaction) => {
     const amount = Number(transaction.amount) || 0;
     if (amount > 0) totals.deposits += amount;
     if (amount < 0) totals.withdrawals += Math.abs(amount);
-    totals.net += amount;
+    totals.net += -amount;
     return totals;
   }, { deposits: 0, withdrawals: 0, net: 0 });
   const transferNetElement = document.getElementById('statBankTransfersNet');
   transferNetElement.textContent = `${transferTotals.net < 0 ? '-' : transferTotals.net > 0 ? '+' : ''}$${Math.abs(transferTotals.net).toFixed(2)}`;
-  transferNetElement.className = `text-xl md:text-2xl font-bold ${transferTotals.net > 0 ? 'text-emerald-400' : transferTotals.net < 0 ? 'text-amber-400' : 'text-gray-100'}`;
+  transferNetElement.className = `text-xl md:text-2xl font-bold ${transferTotals.net > 0 ? 'text-emerald-400' : transferTotals.net < 0 ? 'text-yellow-400' : 'text-gray-100'}`;
   document.getElementById('statBankTransfersDeposits').textContent = `$${transferTotals.deposits.toFixed(2)}`;
   document.getElementById('statBankTransfersWithdrawals').textContent = `$${transferTotals.withdrawals.toFixed(2)}`;
 }
@@ -499,7 +502,7 @@ export function exportToCSV(loggedSessions, bankrollTransactions = []) {
   const header = [
     'Date (PT)', 'Record Type', 'Game', 'Stakes', 'Start Time (PT)', 'End Time (PT)',
     'Hours', 'Start Hand', 'End Hand', 'Total Hands', 'Buy In', 'Cash Out',
-    'Net Profit / Amount', '$/100 Hands', 'Transaction Type', 'Notes'
+    'Net Profit / Amount', '$/100 Hands', 'Transaction Type', 'Notes', 'Calculation Status'
   ];
   const rows = loggedSessions.map(session => {
     const start = new Date(session.startTime);
@@ -515,7 +518,7 @@ export function exportToCSV(loggedSessions, bankrollTransactions = []) {
         formatPacificDate(session.startTime), 'Session', safeText(session.gameType), safeText(session.stakes),
         formatPacificTime(session.startTime), formatPacificTime(session.endTime), hours,
         session.startHand ?? '', session.endHand ?? '', hands, session.buyIn ?? '', session.cashOut ?? '',
-        profit, per100.toFixed(2), '', safeText(session.notes)
+        profit, per100.toFixed(2), '', safeText(session.notes), ''
       ]
     };
   });
@@ -527,7 +530,8 @@ export function exportToCSV(loggedSessions, bankrollTransactions = []) {
       values: [
         formatPacificDate(transaction.timestamp), 'Transaction', '', '',
         formatPacificTime(transaction.timestamp), '', '', '', '', '', '', '',
-        transaction.amount ?? 0, '', safeText(transaction.type), safeText(transaction.note)
+        transaction.amount ?? 0, '', safeText(transaction.type), safeText(transaction.note),
+        transaction.excludeFromCalculations ? 'Excluded' : 'Included'
       ]
     });
   });
